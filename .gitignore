@@ -1,0 +1,10 @@
+.venv/
+.venv-stale/
+__pycache__/
+.pytest_cache/
+.streamlit/
+.env
+artifacts/*.json
+artifacts/*.md
+!artifacts/.gitkeep
+
