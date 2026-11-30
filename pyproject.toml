@@ -7,8 +7,9 @@ dependencies = [
   "langchain>=0.3",
   "langgraph>=0.2",
   "mem0ai>=0.1",
+  "openpyxl>=3.1",
   "pydantic>=2",
-  "streamlit>=1.40",
+  "streamlit>=1.67",
 ]
 
 [tool.pytest.ini_options]

@@ -1,7 +1,12 @@
-from code_review_agent.models import Finding, ReviewState
+from io import BytesIO
+
+from openpyxl import load_workbook
+
+from code_review_agent.models import AgentRun, Finding, ReviewState
 from code_review_agent.repository import classify_entry, validate_repository_url
 from code_review_agent.runtime import ReviewRuntime
-from code_review_agent.agents import AGENTS
+from code_review_agent.agents import AGENTS, NVulnerabilityFinder
+from code_review_agent.reporting import create_excel_report
 
 
 def test_validate_github_url():
@@ -67,11 +72,11 @@ def test_agent_names_use_n_prefix():
         "NOrchestrator",
     ]
     assert [agent.name for agent in AGENTS] == [
-        "NBUG FINDER",
-        "NVULNERABILITY FINDER",
-        "NMISSED TEST FINDER",
-        "NOUTPUT VALIDATOR",
-        "NORCHESTRATOR",
+        "N-BUG FINDER",
+        "N-VULNERABILITY FINDER",
+        "N-MISSED TEST FINDER",
+        "N-OUTPUT VALIDATOR",
+        "N-ORCHESTRATOR",
     ]
 
 
@@ -95,8 +100,51 @@ def test_runtime_records_agent_level_contributions():
     assert bug_run.candidate_finding_ids
     assert bug_run.accepted_finding_ids == bug_run.candidate_finding_ids
     assert bug_run.verified_finding_ids == bug_run.candidate_finding_ids
-    assert all(finding.agent_name == "NBUG FINDER" for finding in state.verified_findings)
+    assert all(finding.agent_name == "N-BUG FINDER" for finding in state.verified_findings)
     validator_run = state.agent_runs[3]
     assert validator_run.input_finding_ids == bug_run.candidate_finding_ids
     assert validator_run.accepted_finding_ids == bug_run.candidate_finding_ids
+
+
+def test_vulnerability_agent_catches_shell_execution_and_credentials():
+    state = ReviewState(repository="https://github.com/a/b", commit_sha="sha")
+    files = {"src/example.py": "import os\npassword = 'hard-coded-secret-value'\nos.system(user_input)\n"}
+    findings = NVulnerabilityFinder().review(state, files)
+    assert len(findings) == 2
+    assert any("credential" in finding.title.lower() for finding in findings)
+    assert any("shell" in finding.evidence.lower() for finding in findings)
+
+
+def test_excel_report_contains_summary_and_findings_sheets():
+    state = ReviewState(repository="https://github.com/a/b", commit_sha="sha")
+    finding = Finding(
+        category="bug",
+        title="Example problem",
+        repository="a/b",
+        commit_sha="sha",
+        path="src/example.py",
+        start_line=2,
+        end_line=2,
+        evidence="Evidence",
+        trigger="Trigger",
+        impact="Impact",
+        recommendation="Recommendation",
+        suggested_test="Suggested test",
+        agent_name="N-BUG FINDER",
+    )
+    state.files_read = ["src/example.py"]
+    state.candidate_findings = [finding]
+    state.verified_findings = [finding]
+    state.agent_runs = [AgentRun(
+        agent_name="N-BUG FINDER",
+        status="completed",
+        input_files=["src/example.py"],
+        candidate_finding_ids=[finding.id],
+        accepted_finding_ids=[finding.id],
+        verified_finding_ids=[finding.id],
+    )]
+    workbook = load_workbook(BytesIO(create_excel_report(state)))
+    assert workbook.sheetnames == ["File Summary", "Findings"]
+    assert workbook["File Summary"].max_row == 2
+    assert workbook["Findings"].max_row == 2
 

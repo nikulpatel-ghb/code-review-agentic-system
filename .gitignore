@@ -2,9 +2,12 @@
 .venv-stale/
 __pycache__/
 .pytest_cache/
+.mypy_cache/
 .streamlit/
 .env
 artifacts/*.json
 artifacts/*.md
+artifacts/*.xlsx
+artifacts/verification/
 !artifacts/.gitkeep
 

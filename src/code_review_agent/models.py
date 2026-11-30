@@ -4,7 +4,10 @@ from datetime import datetime, timezone
 from typing import Any, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, PrivateAttr, model_validator
+from threading import RLock
+from time import perf_counter, time
+from copy import deepcopy
 
 Severity = Literal["critical", "high", "medium", "low", "info"]
 Confidence = Literal["high", "medium", "low"]
@@ -14,11 +17,11 @@ AgentStatus = Literal["pending", "running", "completed", "failed"]
 
 
 class Budget(BaseModel):
-    max_files: int = 20
-    max_file_bytes: int = 100_000
-    max_total_bytes: int = 2_000_000
-    max_batches: int = 10
-    max_agent_calls: int = 50
+    max_files: int = Field(default=50, ge=0)
+    max_file_bytes: int = Field(default=100_000, ge=0)
+    max_total_bytes: int = Field(default=2_000_000, ge=0)
+    max_batches: int = Field(default=10, ge=0)
+    max_agent_calls: int = Field(default=50, ge=0)
 
 
 class Finding(BaseModel):
@@ -38,6 +41,7 @@ class Finding(BaseModel):
     impact: str = Field(min_length=1)
     assumptions: list[str] = Field(default_factory=list)
     recommendation: str = Field(min_length=1)
+    suggested_code: str = ""
     suggested_test: str = Field(min_length=1)
     duplicate_of: str | None = None
     verification_notes: str = ""
@@ -51,8 +55,17 @@ class Finding(BaseModel):
         return self
 
 
+class AgentStep(BaseModel):
+    label: str
+    status: AgentStatus = "pending"
+    duration_ms: float | None = None
+    started_at: float | None = None
+    detail: str = ""
+
+
 class AgentRun(BaseModel):
     agent_name: str
+    steps: list[AgentStep] = Field(default_factory=list)
     status: AgentStatus = "pending"
     input_files: list[str] = Field(default_factory=list)
     input_finding_ids: list[str] = Field(default_factory=list)
@@ -65,6 +78,17 @@ class AgentRun(BaseModel):
 
 
 class ReviewState(BaseModel):
+    _event_lock: Any = PrivateAttr(default_factory=RLock)
+    _progress_callback: Any = PrivateAttr(default=None)
+    _on_progress: Any = PrivateAttr(default=None)
+    _progress: Any = PrivateAttr(default=None)
+    _track_steps: bool = PrivateAttr(default=False)
+    _started: float = PrivateAttr(default_factory=perf_counter)
+    source_files: dict[str, str] = Field(default_factory=dict)
+    source_contents: dict[str, str] = Field(default_factory=dict)
+    scope_notes: list[str] = Field(default_factory=lambda: ["Semantic static analysis covers Python .py files only. Other supported files are inventoried and retained as source text, not semantically analyzed.", "Notebook code cells are not analyzed because reliable original JSON line mapping is unavailable.", "Missing-test findings use module-path filename associations, not measured test coverage."])
+    bytes_read: int = 0
+    coverage_complete: bool = True
     repository: str
     commit_sha: str = ""
     branch: str = ""
@@ -78,6 +102,7 @@ class ReviewState(BaseModel):
     tool_failures: list[dict[str, Any]] = Field(default_factory=list)
     budget: Budget = Field(default_factory=Budget)
     candidate_findings: list[Finding] = Field(default_factory=list)
+    all_candidate_findings: list[Finding] = Field(default_factory=list)
     verified_findings: list[Finding] = Field(default_factory=list)
     agent_runs: list[AgentRun] = Field(default_factory=list)
     report: dict[str, Any] = Field(default_factory=dict)
@@ -87,5 +112,40 @@ class ReviewState(BaseModel):
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
     def event(self, name: str, **data: Any) -> None:
-        self.events.append({"name": name, "at": datetime.now(timezone.utc).isoformat(), **data})
+        with self._event_lock:
+            phases = {"intake": ("N-ORCHESTRATOR", "Pin snapshot"), "inventory": ("N-ORCHESTRATOR", "Inventory"), "read": ("N-ORCHESTRATOR", "Read sources"), "dispatch": ("N-ORCHESTRATOR", "Dispatch specialists"), "collect": ("N-ORCHESTRATOR", "Collect findings"), "validation": ("N-OUTPUT VALIDATOR", "Validate findings"), "verification": ("N-OUTPUT VALIDATOR", "Verify evidence"), "report": ("N-OUTPUT VALIDATOR", "Build report")}
+            phase, _, action = name.partition(".")
+            if self._track_steps and phase in phases and action in {"started", "completed", "finished"}:
+                agent, label = phases[phase]
+                run = next((r for r in self.agent_runs if r.agent_name == agent), None)
+                if run is None:
+                    run = AgentRun(agent_name=agent, status="running")
+                    self.agent_runs.append(run)
+                if action == "started":
+                    run.status = "running"
+                    run.steps.append(AgentStep(label=label, status="running", started_at=time()))
+                else:
+                    step = next((s for s in reversed(run.steps) if s.label == label and s.status == "running"), None)
+                    if step is not None:
+                        step.status = "completed"
+                        step.duration_ms = data.get("duration_ms", round((time() - (step.started_at if step.started_at is not None else time())) * 1000, 2))
+                    run.duration_ms = sum(s.duration_ms or 0 for s in run.steps)
+                    run.status = "completed"
+            event = {"name": name, "at": datetime.now(timezone.utc).isoformat(), "elapsed_ms": round((perf_counter() - self._started) * 1000, 2), **data}
+            self.events.append(event)
+            if self._progress_callback is not None:
+                try:
+                    self._progress_callback(deepcopy(event))
+                except Exception as exc:
+                    self.tool_failures.append({"stage": "progress_callback", "error": str(exc)})
+            if self._on_progress is not None:
+                try:
+                    self._on_progress(deepcopy(self.model_dump()))
+                except Exception as exc:
+                    self.tool_failures.append({"stage": "on_progress", "error": str(exc)})
+            if self._progress is not None:
+                try:
+                    self._progress(ReviewState.model_validate(deepcopy(self.model_dump())))
+                except Exception as exc:
+                    self.tool_failures.append({"stage": "progress", "error": str(exc)})
 
