@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import re
 from abc import ABC, abstractmethod
 from typing import Any
 
@@ -19,8 +20,8 @@ class IndependentAgent(ABC):
         return Finding(repository=state.repository, commit_sha=state.commit_sha, path=path, start_line=start, end_line=start, category=self.category, **values)
 
 
-class BugFinder(IndependentAgent):
-    name, category = "BUG FINDER", "bug"
+class NBugFinder(IndependentAgent):
+    name, category = "NBUG FINDER", "bug"
 
     def review(self, state: ReviewState, files: dict[str, str]) -> list[Finding]:
         findings: list[Finding] = []
@@ -37,13 +38,20 @@ class BugFinder(IndependentAgent):
         return findings
 
 
-class VulnerabilityFinder(IndependentAgent):
-    name, category = "VULNERABILITY FINDER", "vulnerability"
+class NVulnerabilityFinder(IndependentAgent):
+    name, category = "NVULNERABILITY FINDER", "vulnerability"
 
     def review(self, state: ReviewState, files: dict[str, str]) -> list[Finding]:
         findings: list[Finding] = []
         dangerous = {"eval", "exec"}
         for path, source in files.items():
+            if not path.lower().endswith(".py"):
+                for line_number, line in enumerate(source.splitlines(), start=1):
+                    match = re.search(r"\b(eval|exec|Function)\s*\(", line)
+                    if match:
+                        name = match.group(1)
+                        findings.append(self._finding(state, path, line_number, severity="high", confidence="low", title=f"Dynamic code execution via {name}()", evidence=f"The source calls `{name}()` on a value whose provenance is not proven safe in this bounded excerpt.", trigger="An attacker-controlled or otherwise untrusted string reaches the call.", impact="Arbitrary code execution may occur in the process context.", assumptions=["The value may be influenced by an external input path not included in this excerpt."], recommendation="Remove dynamic execution or replace it with a strict parser and allowlist; validate the full dataflow before accepting a false positive.", suggested_test="Supply attacker-controlled input in a security regression test and assert that no code is executed."))
+                continue
             try:
                 tree = ast.parse(source)
             except SyntaxError:
@@ -56,18 +64,23 @@ class VulnerabilityFinder(IndependentAgent):
         return findings
 
 
-class MissedTestFinder(IndependentAgent):
-    name, category = "MISSED TEST FINDER", "missing_test"
+class NMissedTestFinder(IndependentAgent):
+    name, category = "NMISSED TEST FINDER", "missing_test"
 
     def review(self, state: ReviewState, files: dict[str, str]) -> list[Finding]:
         tests = {p for p in files if "test" in p.lower()}
         if tests:
             return []
         for path, source in files.items():
-            if path.endswith(".py") and "test" not in path.lower():
+            if path.endswith((".py", ".js", ".jsx", ".ts", ".tsx")) and "test" not in path.lower():
                 try:
                     tree = ast.parse(source)
                 except SyntaxError:
+                    match = re.search(r"(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)|export\s+const\s+([A-Za-z_$][\w$]*)\s*=", source)
+                    if match:
+                        name = next(group for group in match.groups() if group)
+                        line_number = source[:match.start()].count("\n") + 1
+                        return [self._finding(state, path, line_number, severity="medium", confidence="low", title="Public behavior has no related test file in the reviewed batch", evidence=f"`{name}()` is a public callable and no path classified as a test was read in this batch.", trigger="A regression changes the callable's behavior without a focused test detecting it.", impact="Failures may reach users before they are caught by automation.", recommendation="Add focused happy-path, boundary, and failure-case tests for the public behavior.", suggested_test=f"Call `{name}()` with valid, empty, and invalid inputs and assert both result and error behavior.")]
                     continue
                 functions = [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and not n.name.startswith("_")]
                 if functions:
@@ -76,8 +89,8 @@ class MissedTestFinder(IndependentAgent):
         return []
 
 
-class OutputValidator(IndependentAgent):
-    name, category = "OUTPUT VALIDATOR", "other"
+class NOutputValidator(IndependentAgent):
+    name, category = "NOUTPUT VALIDATOR", "other"
 
     def review(self, state: ReviewState, files: dict[str, str]) -> list[Finding]:
         return []
@@ -86,13 +99,13 @@ class OutputValidator(IndependentAgent):
         return [f for f in findings if f.evidence.strip() and f.path and f.start_line >= 1]
 
 
-class OrchestratorAgent(IndependentAgent):
-    name, category = "ORCHESTRATOR", "other"
+class NOrchestrator(IndependentAgent):
+    name, category = "NORCHESTRATOR", "other"
 
     def review(self, state: ReviewState, files: dict[str, str]) -> list[Finding]:
-        state.event("orchestrator.review", files=len(files), agents=5)
+        state.event("norchestrator.review", files=len(files), agents=5)
         return []
 
 
-AGENTS: tuple[IndependentAgent, ...] = (BugFinder(), VulnerabilityFinder(), MissedTestFinder(), OutputValidator(), OrchestratorAgent())
+AGENTS: tuple[IndependentAgent, ...] = (NBugFinder(), NVulnerabilityFinder(), NMissedTestFinder(), NOutputValidator(), NOrchestrator())
 

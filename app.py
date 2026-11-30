@@ -11,6 +11,56 @@ from code_review_agent.reporting import export_report
 from code_review_agent.repository import validate_repository_url
 from code_review_agent.runtime import LANGCHAIN_AVAILABLE, LANGGRAPH_AVAILABLE, MEM0_AVAILABLE, ReviewRuntime
 
+
+def render_agent_pipeline(state) -> None:
+    runs = getattr(state, "agent_runs", [])
+    if not runs:
+        return
+
+    st.subheader("Agent contribution pipeline")
+    st.caption(
+        f"Bounded read set: {len(state.files_read)} files read (maximum {state.budget.max_files}). "
+        "Each card shows the agent's output and how it moved through validation and verification."
+    )
+    st.markdown("**Read set** → **five agents** → **NOutputValidator** → **verification** → **human approval**")
+
+    status_icons = {"completed": "✅", "running": "🔄", "failed": "❌", "pending": "⏳"}
+    finding_by_id = {finding.id: finding for finding in state.verified_findings}
+    with st.grid(5, min_column_width=200, gap="small", vertical_alignment="top"):
+        for agent_run in runs:
+            with st.container(border=True):
+                st.markdown(f"**{agent_run.agent_name}**")
+                st.caption(f"{status_icons.get(agent_run.status, '•')} {agent_run.status}")
+                st.metric("Candidates", len(agent_run.candidate_finding_ids))
+                st.metric("Accepted", len(agent_run.accepted_finding_ids))
+                st.metric("Verified", len(agent_run.verified_finding_ids))
+                st.caption(f"Input files: {len(agent_run.input_files)}")
+                if agent_run.rejected_count:
+                    st.caption(f"Rejected by validator: {agent_run.rejected_count}")
+                if agent_run.duration_ms is not None:
+                    st.caption(f"Runtime: {agent_run.duration_ms:.2f} ms")
+                if agent_run.error:
+                    st.error(agent_run.error)
+
+    st.subheader("Agent-level outputs")
+    for agent_run in runs:
+        if agent_run.agent_name == "NOUTPUT VALIDATOR":
+            output_ids = agent_run.accepted_finding_ids
+            output_label = f"{agent_run.agent_name} — {len(agent_run.input_finding_ids)} inputs → {len(output_ids)} accepted"
+        else:
+            output_ids = agent_run.verified_finding_ids
+            output_label = f"{agent_run.agent_name} — {len(output_ids)} verified outputs"
+        with st.expander(output_label, expanded=False):
+            if agent_run.agent_name == "NOUTPUT VALIDATOR":
+                st.write(f"Received {len(agent_run.input_finding_ids)} candidate findings and rejected {agent_run.rejected_count}.")
+            if not output_ids:
+                st.caption("No findings were emitted or retained by this agent.")
+            for finding_id in output_ids:
+                finding = finding_by_id.get(finding_id)
+                if finding:
+                    st.markdown(f"- `{finding.id}` · **{finding.verdict}** · {finding.title} (`{finding.path}:{finding.start_line}`)")
+
+
 st.set_page_config(page_title="Code Review Agent", page_icon="🔍", layout="wide")
 st.title("🔍 Code Review Agent")
 st.caption("Read-only, pinned-snapshot review with five independent agents and human approval.")
@@ -23,7 +73,7 @@ with st.sidebar:
     st.subheader("Central integrations")
     st.write({"LangChain": LANGCHAIN_AVAILABLE, "LangGraph": LANGGRAPH_AVAILABLE, "Mem0": MEM0_AVAILABLE})
     st.caption("Mem0 is optional and only receives explicit review metadata when MEM0_API_KEY is configured.")
-    run = st.button("Run read-only review", type="primary", use_container_width=True)
+    run = st.button("Run read-only review", type="primary", width="stretch")
 
 if run:
     try:
@@ -50,10 +100,13 @@ if state:
     right.metric("Verified candidates", len(state.verified_findings))
     if state.status == "partial":
         st.warning("Partial scope: failures or truncation are visible below. This is not a complete review claim.")
+    if state.status == "stopped" and not state.files_read:
+        st.error("Review stopped: no supported source files were found in this repository. Check the scope and audit trail below.")
     if state.approval != "approved":
         st.info("Human approval is still pending. Findings are candidates, not final engineering judgments.")
+    render_agent_pipeline(state)
     st.subheader("Findings")
-    if not state.verified_findings:
+    if not state.verified_findings and state.status != "stopped":
         st.success("No findings were produced for the bounded read set.")
     for finding in state.verified_findings:
         label = f"{finding.id} · {finding.severity.upper()} · {finding.verdict} · {finding.title}"

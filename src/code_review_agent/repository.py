@@ -10,6 +10,22 @@ from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
 
 
+SUPPORTED_EXTENSIONS = {
+    # Documentation and text
+    ".md", ".txt", ".rst",
+    # CI, data, and project configuration
+    ".yml", ".yaml", ".json", ".toml", ".xml", ".properties", ".cfg", ".in", ".lock",
+    # Web and frontend
+    ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".html", ".css", ".scss", ".svg",
+    # Backend and systems code
+    ".py", ".java", ".c", ".h", ".cpp", ".cs", ".go", ".rs", ".php", ".rb",
+    # Shell and automation
+    ".sh",
+}
+SUPPORTED_FILENAMES = {".gitignore"}
+BINARY_ASSET_EXTENSIONS = {".png", ".jpg", ".jpeg"}
+
+
 class RepositoryError(RuntimeError):
     pass
 
@@ -77,17 +93,22 @@ class GitHubRepository:
 def classify_entry(entry: dict) -> dict:
     path = entry.get("path", "")
     lower = path.lower()
+    filename = path.rsplit("/", 1)[-1].lower()
     ext = "." + lower.rsplit(".", 1)[-1] if "." in lower.rsplit("/", 1)[-1] else ""
     if entry.get("type") != "blob":
         reason = entry.get("type", "non-file")
         eligible = False
     elif any(part in {".git", ".venv", "venv", "node_modules", "vendor", "dist", "build", "__pycache__"} for part in path.split("/")):
         reason, eligible = "excluded-directory", False
-    elif ext != ".py":
+    elif ext in BINARY_ASSET_EXTENSIONS:
+        reason, eligible = "binary-asset-inventory-only", False
+    elif filename in SUPPORTED_FILENAMES:
+        reason, eligible = "supported-filename", True
+    elif ext not in SUPPORTED_EXTENSIONS:
         reason, eligible = "unsupported-extension", False
-    elif "/test" in lower or lower.startswith("test") or lower.endswith("_test.py"):
-        reason, eligible = "python-test", True
+    elif "/test" in lower or lower.startswith("test") or lower.endswith("_test.py") or ".test." in lower or ".spec." in lower:
+        reason, eligible = "test-source", True
     else:
-        reason, eligible = "python-source", True
+        reason, eligible = "supported-source", True
     return {"path": path, "type": entry.get("type"), "size": entry.get("size", 0), "eligible": eligible, "reason": reason}
 
