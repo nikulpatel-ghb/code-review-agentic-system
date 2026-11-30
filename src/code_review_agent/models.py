@@ -56,6 +56,7 @@ class Finding(BaseModel):
 
 
 class AgentStep(BaseModel):
+    _clock_started: float = PrivateAttr(default_factory=perf_counter)
     label: str
     status: AgentStatus = "pending"
     duration_ms: float | None = None
@@ -128,17 +129,25 @@ class ReviewState(BaseModel):
                     run = AgentRun(agent_name=agent, status="running")
                     self.agent_runs.append(run)
                 if action == "started":
+                    for previous in run.steps:
+                        if previous.status == "running":
+                            previous.status = "completed"
+                            previous.duration_ms = round((perf_counter() - previous._clock_started) * 1000, 2)
                     run.status = "running"
                     run.steps.append(AgentStep(label=label, status="running", started_at=time()))
                 else:
                     step = next((s for s in reversed(run.steps) if s.label == label and s.status == "running"), None)
                     if step is not None:
                         step.status = "completed"
-                        step.duration_ms = data.get("duration_ms", round((time() - (step.started_at if step.started_at is not None else time())) * 1000, 2))
+                        step.duration_ms = data.get("duration_ms", round((perf_counter() - step._clock_started) * 1000, 2))
                     run.duration_ms = sum(s.duration_ms or 0 for s in run.steps)
                     run.status = "completed"
             event = {"name": name, "at": datetime.now(timezone.utc).isoformat(), "elapsed_ms": round((perf_counter() - self._started) * 1000, 2), **data}
             self.events.append(event)
+            for live_run in self.agent_runs:
+                for live_step in live_run.steps:
+                    if live_step.status == "running":
+                        live_step.duration_ms = round((perf_counter() - live_step._clock_started) * 1000, 2)
             if self._progress_callback is not None:
                 try:
                     self._progress_callback(deepcopy(event))

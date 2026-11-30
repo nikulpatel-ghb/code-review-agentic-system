@@ -135,9 +135,8 @@ def test_all_integrations_slow_model_finishes_partial_without_late_updates(confi
 
 def test_live_timer_uses_server_elapsed_without_mutating_worker_state(monkeypatch):
     from code_review_agent.dashboard import normalize_state
-    monkeypatch.setattr("code_review_agent.dashboard.time", lambda: 105.0)
     raw = {"agent_runs": [{"agent_name": "N-BUG FINDER", "status": "running",
-                          "steps": [{"label": "Model review", "status": "running", "started_at": 100.0}]}]}
+                          "steps": [{"label": "Model review", "status": "running", "started_at": 100.0, "duration_ms": 5000}]}]}
     rendered = normalize_state(raw)
     assert rendered['agent_runs'][1]['steps'][0]['live_elapsed_ms'] == 5000
     assert 'live_elapsed_ms' not in raw['agent_runs'][0]['steps'][0]

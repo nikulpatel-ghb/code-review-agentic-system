@@ -51,6 +51,6 @@
 <rect x="1090" y="910" width="474" height="105" class="box blue"/>
 <text x="1110" y="942" class="h">Local app.py download route</text><text x="1110" y="972" class="s">GET /api/reports/{token}</text><text x="1110" y="998" class="tiny">XLSX attachment • one-hour TTL • process-local</text>
 <path d="M1006 963H1083" class="arrow"/>
-<text x="36" y="1059" class="s">Local: .review-state/reviews.sqlite (LangGraph ON) • ignored .env credentials • 53 tests passing</text>
+<text x="36" y="1059" class="s">Local: .review-state/reviews.sqlite (LangGraph ON) • ignored .env credentials • 56 tests passing</text>
 <text x="36" y="1090" class="tiny">Solid arrows: review/data flow. Dashed arrows: optional remote calls. No target code execution, repository writes or measured accuracy claim.</text>
 </svg>

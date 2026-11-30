@@ -8,7 +8,7 @@ import logging
 import os
 from pathlib import Path
 from threading import Lock, Thread
-from time import time
+from time import perf_counter
 from typing import Any
 
 import streamlit as st
@@ -52,12 +52,19 @@ class ReviewJob:
         self.excel = ""
         self.options = integrations or IntegrationOptions()
         self.feedback = feedback
+        self.updated_at = perf_counter()
         self.runtime = ReviewRuntime(integrations=self.options)
         self.thread = Thread(target=self._run, args=(repository, limits), daemon=True)
 
     def snapshot(self) -> tuple[dict, bool, str, str]:
         with self.lock:
-            return self.state, self.running, self.error, self.excel
+            state = dict(self.state)
+            delta = max(0, (perf_counter() - self.updated_at) * 1000) if self.running else 0
+            state["agent_runs"] = [{**run, "steps": [
+                {**step, "live_elapsed_ms": (step.get("duration_ms") or 0) + delta}
+                if step.get("status") == "running" else dict(step)
+                for step in run.get("steps", [])]} for run in self.state.get("agent_runs", [])]
+            return state, self.running, self.error, self.excel
 
     def progress(self, value: Any) -> None:
         if isinstance(value, ReviewState):
@@ -68,6 +75,7 @@ class ReviewJob:
             return
         with self.lock:
             self.state = payload
+            self.updated_at = perf_counter()
 
     def _run(self, repository: str, limits: dict[str, int]) -> None:
         try:
@@ -143,12 +151,11 @@ def normalize_state(raw: dict) -> dict:
                 "label": "Review completed (legacy session)" if run["status"] == "completed" else label,
                 "status": run["status"], "duration_ms": run.get("duration_ms"),
             } for label in (PLANNED_STEPS[name][:1] if run["status"] == "completed" else PLANNED_STEPS[name])]
-        # Calculate live elapsed on the server. Browser wall clocks can differ
-        # from the worker clock, while final durations use perf_counter.
+        # Only render server-monotonic samples supplied by the worker snapshot.
         run["steps"] = [dict(step) for step in run["steps"]]
         for step in run["steps"]:
-            if step.get("status") == "running" and step.get("started_at") is not None:
-                step["live_elapsed_ms"] = max(0, (time() - step["started_at"]) * 1000)
+            if step.get("status") == "running":
+                step["live_elapsed_ms"] = step.get("live_elapsed_ms", step.get("duration_ms") or 0)
         runs.append(run)
     data["agent_runs"] = runs
     source = data.get("source_contents") or data.get("source_files") or {}
@@ -190,7 +197,7 @@ def render_dashboard() -> None:
 
     was_running = job is not None and job.running
 
-    @st.fragment(run_every=.4 if was_running else None)
+    @st.fragment(run_every=1.0 if was_running else None)
     def live_dashboard():
         current = st.session_state.get("nr_job")
         if current is None:

@@ -30,12 +30,13 @@ const runNames=['N-BUG FINDER','N-VULNERABILITY FINDER','N-MISSED TEST FINDER'];
 const agentIcons=['bug','shield','flask'];
 const colors=['green','purple','orange'];
 function elapsed(step) {
- if(step.status==='running') return '<time data-elapsed="'+escape(step.live_elapsed_ms || 0)+'">'+seconds(step.live_elapsed_ms || 0)+'</time>';
+ if(step.status==='running') return '<time>'+seconds(step.live_elapsed_ms || 0)+'</time>';
  return '<time>'+seconds(step.duration_ms)+'</time>';
 }
 function timeline(run) {
  const steps=run.steps || [];
- return '<div class="timeline"><div class="timeline-label">'+svg('clock')+'Execution timeline <span class="total">Total: '+seconds(run.duration_ms)+'</span></div><div class="steps" style="--step-count:'+Math.max(steps.length,1)+'">'+steps.map(step=>'<div class="step '+escape(step.status)+'"><div class="step-icon">'+svg(step.status==='completed'?'check':step.status==='failed'?'close':'clock')+'</div><strong>'+escape(step.label)+'</strong><span class="duration">'+elapsed(step)+'</span></div>').join('')+'</div></div>';
+ const phaseTime=steps.some(s=>s.status==='running')?steps.reduce((total,s)=>total+(s.status==='running'?(s.live_elapsed_ms||0):(s.duration_ms||0)),0):run.duration_ms;
+ return '<div class="timeline"><div class="timeline-label">'+svg('clock')+'Execution timeline <span class="total">Phase time: '+seconds(phaseTime)+'</span></div><div class="steps" style="--step-count:'+Math.max(steps.length,1)+'">'+steps.map(step=>'<div class="step '+escape(step.status)+'"><div class="step-icon">'+svg(step.status==='completed'?'check':step.status==='failed'?'close':'clock')+'</div><strong>'+escape(step.label)+'</strong><span class="duration">'+elapsed(step)+'</span></div>').join('')+'</div></div>';
 }
 function connectors(active,merge) {
  const lines=merge?['M166 0V6Q166 14 178 14H500V34','M500 0V34','M834 0V6Q834 14 822 14H500']:['M500 0V10Q500 17 488 17H178Q166 17 166 26V34','M500 0V34','M500 0V10Q500 17 512 17H822Q834 17 834 26V34'];
@@ -55,6 +56,25 @@ function agentCard(run,index) {
 function findingMarkup(f) {
  const url='https://github.com/'+f.repository.replace('https://github.com/','')+'/blob/'+f.commit_sha+'/'+f.path+'#L'+f.start_line;
  return '<details class="finding-item"><summary><span class="chip '+escape(f.severity)+'">'+escape(f.severity)+'</span> '+escape(f.title)+'</summary><div class="finding-detail"><p><b>'+escape(f.agent_name)+'</b> · '+escape(f.verdict)+' · '+escape(f.confidence)+' confidence</p><a target="_blank" rel="noopener noreferrer" href="'+escape(url)+'">'+escape(f.path)+':'+f.start_line+'–'+f.end_line+'</a><p><b>Evidence:</b> '+escape(f.evidence)+'</p><p><b>Trigger:</b> '+escape(f.trigger)+'</p><p><b>Impact:</b> '+escape(f.impact)+'</p><p><b>Original code</b></p><pre>'+escape(f.original_code || 'See pinned GitHub lines above.')+'</pre><p><b>Suggested code / remediation</b></p><pre>'+escape(f.suggested_code||f.recommendation)+'</pre><p><b>Suggested test:</b> '+escape(f.suggested_test)+'</p><p class="hint">'+escape(f.verification_notes)+'</p></div></details>';
+}
+// Reconcile the existing tree instead of clearing the dashboard on every poll.
+// Stable nodes preserve focus, scroll, animations and open task histories.
+function syncChildren(target, source) {
+ const next=[...source.childNodes];
+ for(let i=0;i<next.length;i++) {
+  const wanted=next[i], current=target.childNodes[i];
+  if(!current) {target.appendChild(wanted.cloneNode(true));continue;}
+  if(current.nodeType!==wanted.nodeType || current.nodeName!==wanted.nodeName) {
+   current.replaceWith(wanted.cloneNode(true));continue;
+  }
+  if(wanted.nodeType===3) {if(current.nodeValue!==wanted.nodeValue)current.nodeValue=wanted.nodeValue;continue;}
+  if(wanted.nodeType!==1)continue;
+  for(const attr of [...current.attributes])if(!wanted.hasAttribute(attr.name))current.removeAttribute(attr.name);
+  for(const attr of [...wanted.attributes])if(current.getAttribute(attr.name)!==attr.value)current.setAttribute(attr.name,attr.value);
+  if(current.tagName==='INPUT' && current.type==='checkbox')current.checked=wanted.checked;
+  syncChildren(current,wanted);
+ }
+ while(target.childNodes.length>next.length)target.lastChild.remove();
 }
 export default function(component) {
  const {parentElement,data}=component;
@@ -93,7 +113,7 @@ export default function(component) {
  const used=state.integrations_used || [];
  const labels={langchain:'LangChain',langgraph:'LangGraph',mem0:'Mem0'};
  const integrationMarkup=Object.entries(selected).map(([name,enabled])=>'<label class="integration">'+labels[name]+'<input type="checkbox" role="switch" name="integration-'+name+'" aria-label="Enable '+labels[name]+'" title="'+(!data.integration_availability[name]?'Dependency unavailable':labels[name])+'" '+(enabled?'checked ':'')+((active||!data.integration_availability[name])?'disabled ':'')+'></label>').join('');
- root.innerHTML='<div class="dashboard '+theme+'"><div class="top"><h1>N-Code Review Agentic System</h1><div class="theme-switch" role="group" aria-label="Color theme"><button type="button" aria-label="Light mode" data-theme="light" class="'+(theme==='light'?'active':'')+'">'+svg('sun')+'</button><button type="button" aria-label="Dark mode" data-theme="dark" class="'+(theme==='dark'?'active':'')+'">'+svg('moon')+'</button></div></div>'+
+ const markup='<div class="dashboard '+theme+'"><div class="top"><h1>N-Code Review Agentic System</h1><div class="theme-switch" role="group" aria-label="Color theme"><button type="button" aria-label="Light mode" data-theme="light" class="'+(theme==='light'?'active':'')+'">'+svg('sun')+'</button><button type="button" aria-label="Dark mode" data-theme="dark" class="'+(theme==='dark'?'active':'')+'">'+svg('moon')+'</button></div></div>'+
  '<div class="controls"><div class="url-field"><label for="repo-url" class="url-label">Repository URL</label><div class="url-wrap">'+svg('branch')+'<input id="repo-url" aria-label="Repository URL" value="'+escape(draftUrl)+'" placeholder="https://github.com/owner/repository" '+(active?'disabled':'')+'></div></div><button class="btn primary" id="execute" '+(active?'disabled':'')+'>'+svg(active?'clock':'play')+(active?'Review in progress…':'Run Read-Only Review')+'</button><div class="advanced-wrap"><button class="btn" id="advanced-button" aria-expanded="'+advancedOpen+'" aria-controls="settings-panel">'+svg('settings')+'Advanced '+svg('arrow')+'</button><div class="settings" id="settings-panel" '+(advancedOpen?'':'hidden')+'><h3>Advanced settings</h3><p class="hint">Adjust the bounded review scope. Files and code remain read-only.</p><label class="field">Maximum files<input name="max_files" type="number" min="1" max="1000" value="'+limits.max_files+'" '+(active?'disabled':'')+'></label><label class="field">Per-file bytes<input name="max_file_bytes" type="number" min="1000" max="2000000" step="1000" value="'+limits.max_file_bytes+'" '+(active?'disabled':'')+'></label><label class="field">Total bytes<input name="max_total_bytes" type="number" min="10000" max="20000000" step="10000" value="'+limits.max_total_bytes+'" '+(active?'disabled':'')+'></label><h3>Central Integration</h3><div class="integration-row">'+integrationMarkup+'</div><label class="field">Feedback to remember after your decision<textarea name="memory-feedback" maxlength="2000" '+(active?'disabled':'')+'>'+escape(feedback)+'</textarea></label><label class="field">Restore saved review ID<input name="saved-review-id" placeholder="Full review ID from audit" '+(active?'disabled':'')+'></label><button type="button" class="btn" id="restore-review" '+(active?'disabled':'')+'>Restore checkpoint</button><p class="hint">Selected integrations apply when you start a review. LangChain sends bounded source to the configured model. LangGraph saves local checkpoints. Mem0 retrieves preferences and saves only your explicit feedback after a decision.</p><p class="hint">GitHub authentication: '+(data.github_token?'configured on server':'public access; authenticated reads available through GITHUB_TOKEN')+'</p><p class="hint">No source code is executed. Unscanned files and static-analysis limitations are recorded in the audit.</p></div></div></div>'+
  (data.error?'<div role="alert" class="notice error">'+escape(data.error)+'</div>':'')+
  (state.status==='partial'?'<div class="notice">Partial review: some eligible files were not scanned. See Scope and audit trail for the exact limits and failures.</div>':'')+
@@ -105,6 +125,9 @@ export default function(component) {
  '<section class="panel"><header class="panel-top"><div class="panel-title"><span class="iconbox">'+svg('search')+'</span><div><h2>Findings</h2><p>Aggregated results from all agents</p></div></div><button id="download" class="download" aria-label="Download Excel results" title="Download two-sheet Excel report" '+(!data.excel?'disabled':'')+'>'+svg('download')+'</button></header><div class="finding-counts"><div class="finding-total">'+svg('file')+'<div><b>'+findings.length+'</b><br>Total findings</div></div><div class="chips">'+chips+'</div></div>'+(findings.length?'<details class="findings-list" id="findings-detail"><summary>Inspect '+findings.length+' findings</summary>'+findings.map(findingMarkup).join('')+'</details>':'<p class="hint" style="padding:0 12px">'+(state.commit_sha?'No candidate patterns found in the scanned scope. This is not proof the repository is defect-free.':'Findings will appear after execution.')+'</p>')+'</section></div>'+
  '<details class="audit" id="audit"><summary>Scope and audit trail</summary><p class="hint" style="padding:8px 12px">'+(state.scope_notes||[]).map(escape).join('<br>')+'</p><pre>'+escape(JSON.stringify({review_id:state.review_id,integrations:state.integrations,integrations_used:used,model_calls:state.model_calls,model_usage:state.model_usage,memory_context:state.memory_context,repository:state.repository,commit_sha:state.commit_sha,scope_policy:state.scope_policy,budget:state.budget,files_read:state.files_read,files_skipped:state.files_skipped,tool_failures:state.tool_failures,events:state.events},null,2))+'</pre></details>'+
  '<footer class="footer">'+svg('info')+'<span>Review ID: '+escape(state.review_id?.slice(0,12)||'—')+'</span><span>Commit: '+escape(state.commit_sha?.slice(0,10)||'—')+'</span><span>Mode: read-only</span><span>Engine: '+(state.integrations?.langchain?'LangChain model':'static analysis')+'</span>'+badge(footerStatus)+'</footer></div>';
+ const template=root.ownerDocument.createElement('template');
+ template.innerHTML=markup;
+ syncChildren(root,template.content);
  root.dataset.theme=theme;
  root.dataset.configVersion=configVersion;
  const saveIntegrationSettings=()=>{
@@ -150,8 +173,6 @@ export default function(component) {
   link.title='Download two-sheet Excel report';link.innerHTML=svg('download');button.replaceWith(link);
  }
  if(root._timer)clearInterval(root._timer);
- const renderedAt=performance.now();
- root._timer=active?setInterval(()=>root.querySelectorAll('[data-elapsed]').forEach(el=>el.textContent=seconds(Number(el.dataset.elapsed)+performance.now()-renderedAt)),100):null;
- return ()=>{if(root._timer) clearInterval(root._timer);};
+ root._timer=null;
 }
 

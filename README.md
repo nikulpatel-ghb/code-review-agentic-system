@@ -36,7 +36,7 @@ LangChain sends bounded Python source to the configured model and consumes provi
 .venv-integrations/Scripts/python.exe -m mypy src --ignore-missing-imports
 ```
 
-The local suite contains 53 tests. Notebook code uses synthetic/mocked inputs; hosted validation is separately described in the submission notebook. The included sample workbook is synthetic export evidence, not a scored public-repository review.
+The local suite contains 56 tests. Notebook code uses synthetic/mocked inputs; hosted validation is separately described in the submission notebook. The included sample workbook is synthetic export evidence, not a scored public-repository review.
 
 ## Submission contents and limits
 
@@ -46,4 +46,4 @@ This is a runnable implementation package. Three-sample human quality evaluation
 
 Downloaded Excel reports contain two formatted worksheets with filters, frozen headers and source links. They intentionally do not use structured Excel tables. Re-download or restore a review to regenerate an older report after upgrading.
 
-Model requests have a 60-second caller deadline with no SDK retries, and sequential specialists share a 180-second model-phase budget. Timeouts produce partial reports. Live elapsed timers use server samples rather than comparing browser/server wall clocks.
+Model requests have a 60-second caller deadline with no SDK retries, and sequential specialists share a 180-second model-phase budget. Timeouts produce partial reports. Live elapsed timers use server monotonic samples only; polling does not recreate the dashboard DOM. The submission ZIP was removed at the user's request and has not been rebuilt.
