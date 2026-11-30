@@ -36,6 +36,15 @@ label.url-label { display:block; font-weight:700; font-size:12px; margin-bottom:
 .settings input[type=number],.settings select { width:138px; padding:7px; background:var(--soft); color:var(--ink); border:1px solid var(--line); border-radius:5px; }
 .integration-row { display:flex; align-items:center; gap:14px; flex-wrap:wrap; padding:9px 0; border-bottom:1px solid var(--line); }
 .integration { display:flex; align-items:center; gap:7px; }
+.integration { flex-wrap:wrap; cursor:pointer; }
+.integration small { color:var(--muted); font-size:10px; }
+.integration input[role=switch] { appearance:none; -webkit-appearance:none; position:relative; box-sizing:border-box; flex:none; width:36px; height:22px; margin:0; border:1px solid var(--muted); border-radius:20px; background:var(--muted); cursor:pointer; transition:background .15s; }
+.integration input[role=switch]::after { content:""; position:absolute; width:16px; height:16px; left:2px; top:2px; border-radius:50%; background:#fff; box-shadow:0 1px 3px #0003; transition:transform .15s; }
+.integration input[role=switch]:checked { background:var(--green); border-color:var(--green); }
+.integration input[role=switch]:checked::after { transform:translateX(14px); }
+.integration input[role=switch]:focus-visible { outline:2px solid var(--blue); outline-offset:3px; }
+.integration input[role=switch]:disabled { opacity:.45; cursor:not-allowed; }
+@media (prefers-reduced-motion:reduce) { .integration input[role=switch],.integration input[role=switch]::after { transition:none; } }
 .switch { display:inline-block; width:32px; height:18px; border-radius:20px; background:#9aa3b3; padding:2px; }
 .switch:after { content:""; display:block; width:14px; height:14px; border-radius:50%; background:#fff; }
 .switch.on { background:#11a73e; }

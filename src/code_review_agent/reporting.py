@@ -11,7 +11,6 @@ from zipfile import ZipFile
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
-from openpyxl.worksheet.table import Table, TableStyleInfo
 from openpyxl.xml import LXML
 
 from .models import ReviewState
@@ -87,17 +86,12 @@ def _style_sheet(sheet, table_name: str, widths: dict[str, int]) -> None:
             width = widths.get(cell.column_letter, 20)
             wrapped_lines = max(wrapped_lines, sum(max(1, math.ceil(len(line) / max(1, width - 2))) for line in str(cell.value or "").split("\n")))
         sheet.row_dimensions[row[0].row].height = min(409, max(32, wrapped_lines * 15 + 8))
-    if sheet.max_row >= 2 and sheet.max_column >= 1:
-        ref = f"A1:{sheet.cell(sheet.max_row, sheet.max_column).coordinate}"
-        table = Table(displayName=table_name, ref=ref)
-        table.tableStyleInfo = TableStyleInfo(
-            name="TableStyleMedium2",
-            showFirstColumn=False,
-            showLastColumn=False,
-            showRowStripes=True,
-            showColumnStripes=False,
-        )
-        sheet.add_table(table)
+    # Worksheet filters provide the required controls without redundant
+    # structured-table parts, which Excel repaired in downloaded reports.
+    for row in sheet.iter_rows(min_row=2):
+        if row[0].row % 2 == 0:
+            for cell in row:
+                cell.fill = PatternFill("solid", fgColor="EFF6FF")
 
 
 def create_excel_report(state: ReviewState) -> bytes:

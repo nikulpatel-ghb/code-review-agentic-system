@@ -30,7 +30,7 @@ const runNames=['N-BUG FINDER','N-VULNERABILITY FINDER','N-MISSED TEST FINDER'];
 const agentIcons=['bug','shield','flask'];
 const colors=['green','purple','orange'];
 function elapsed(step) {
- if(step.status==='running' && step.started_at) return '<time data-start="'+escape(step.started_at)+'">'+seconds((Date.now()/1000-step.started_at)*1000)+'</time>';
+ if(step.status==='running') return '<time data-elapsed="'+escape(step.live_elapsed_ms || 0)+'">'+seconds(step.live_elapsed_ms || 0)+'</time>';
  return '<time>'+seconds(step.duration_ms)+'</time>';
 }
 function timeline(run) {
@@ -39,7 +39,7 @@ function timeline(run) {
 }
 function connectors(active,merge) {
  const lines=merge?['M166 0V6Q166 14 178 14H500V34','M500 0V34','M834 0V6Q834 14 822 14H500']:['M500 0V10Q500 17 488 17H178Q166 17 166 26V34','M500 0V34','M500 0V10Q500 17 512 17H822Q834 17 834 26V34'];
- return '<svg class="connectors '+(active?'active':'')+'" viewBox="0 0 1000 36" preserveAspectRatio="none" aria-label="Agent workflow connections"><defs><marker id="'+(merge?'merge':'split')+'-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="m1 1 7 4-7 4" style="stroke:var(--cyan);fill:none;stroke-width:2"/></marker></defs>'+lines.map((d,i)=>'<path class="'+(i===1?'':'side')+'" d="'+d+'" marker-end="url(#'+(merge?'merge':'split')+'-arrow)"/><path class="flow '+(i===1?'':'side')+'" d="'+d+'"/>').join('')+'</svg>';
+ return '<svg class="connectors '+(active?'active':'')+'" viewBox="0 0 1000 36" preserveAspectRatio="none" aria-label="Agent workflow connections"><defs><marker id="'+(merge?'merge':'split')+'-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="m1 1 7 4-7 4" style="stroke:var(--cyan);fill:none;stroke-width:2"/></marker></defs>'+lines.map((d,i)=>'<path class="'+(i===1?'':'side')+'" d="'+d+'" '+(merge&&i!==1?'':'marker-end="url(#'+(merge?'merge':'split')+'-arrow)"')+'/><path class="flow '+(i===1?'':'side')+'" d="'+d+'"/>').join('')+'</svg>';
 }
 function miniSteps(run,index) {
  const steps=run.steps || [];
@@ -80,12 +80,21 @@ export default function(component) {
  const decision=state.approval || 'pending';
  const footerStatus=decision==='dismissed'?'dismissed':state.status;
  const totalCandidates=(state.all_candidate_findings?.length || state.candidate_findings.length);
- const canDecide=!active && !!state.commit_sha && decision!=='stopped';
+ const canDecide=!active && !!state.commit_sha && decision==='pending';
  const shown=state.status==='created'?'Ready for review':statusLabel(state.status);
  const chips=['critical','high','medium','low','info'].filter(k=>counts(k)>0 || ['high','medium','low'].includes(k)).map(k=>'<span class="chip '+k+'">'+counts(k)+' '+k.charAt(0).toUpperCase()+k.slice(1)+'</span>').join('');
- const integrationMarkup=Object.entries(data.integrations).map(([name,enabled])=>'<span class="integration">'+escape(name)+'<span role="switch" aria-checked="'+enabled+'" aria-readonly="true" aria-label="'+escape(name)+' availability" class="switch '+(enabled?'on':'')+'"></span></span>').join('');
+ const selected={...data.integrations};
+ const configVersion=JSON.stringify({integrations:data.integrations,feedback:data.feedback});
+ const preserveDraft=root.dataset.configVersion===configVersion;
+ for(const key of Object.keys(selected)) {
+  const input=root.querySelector('[name="integration-'+key+'"]'); if(input&&preserveDraft) selected[key]=input.checked;
+ }
+ const feedback=(preserveDraft?root.querySelector('[name="memory-feedback"]')?.value:undefined) ?? data.feedback ?? '';
+ const used=state.integrations_used || [];
+ const labels={langchain:'LangChain',langgraph:'LangGraph',mem0:'Mem0'};
+ const integrationMarkup=Object.entries(selected).map(([name,enabled])=>'<label class="integration">'+labels[name]+'<input type="checkbox" role="switch" name="integration-'+name+'" aria-label="Enable '+labels[name]+'" title="'+(!data.integration_availability[name]?'Dependency unavailable':labels[name])+'" '+(enabled?'checked ':'')+((active||!data.integration_availability[name])?'disabled ':'')+'></label>').join('');
  root.innerHTML='<div class="dashboard '+theme+'"><div class="top"><h1>N-Code Review Agentic System</h1><div class="theme-switch" role="group" aria-label="Color theme"><button type="button" aria-label="Light mode" data-theme="light" class="'+(theme==='light'?'active':'')+'">'+svg('sun')+'</button><button type="button" aria-label="Dark mode" data-theme="dark" class="'+(theme==='dark'?'active':'')+'">'+svg('moon')+'</button></div></div>'+
- '<div class="controls"><div class="url-field"><label for="repo-url" class="url-label">Repository URL</label><div class="url-wrap">'+svg('branch')+'<input id="repo-url" aria-label="Repository URL" value="'+escape(draftUrl)+'" placeholder="https://github.com/owner/repository" '+(active?'disabled':'')+'></div></div><button class="btn primary" id="execute" '+(active?'disabled':'')+'>'+svg(active?'clock':'play')+(active?'Review in progress…':'Run Read-Only Review')+'</button><div class="advanced-wrap"><button class="btn" id="advanced-button" aria-expanded="'+advancedOpen+'" aria-controls="settings-panel">'+svg('settings')+'Advanced '+svg('arrow')+'</button><div class="settings" id="settings-panel" '+(advancedOpen?'':'hidden')+'><h3>Advanced settings</h3><p class="hint">Adjust the bounded review scope. Files and code remain read-only.</p><label class="field">Maximum files<input name="max_files" type="number" min="1" max="1000" value="'+limits.max_files+'" '+(active?'disabled':'')+'></label><label class="field">Per-file bytes<input name="max_file_bytes" type="number" min="1000" max="2000000" step="1000" value="'+limits.max_file_bytes+'" '+(active?'disabled':'')+'></label><label class="field">Total bytes<input name="max_total_bytes" type="number" min="10000" max="20000000" step="10000" value="'+limits.max_total_bytes+'" '+(active?'disabled':'')+'></label><h3>Central Integration</h3><div class="integration-row">'+integrationMarkup+'</div><p class="hint">Availability indicators, not execution controls. This run uses local static analysis; no model provider is configured. Mem0 is not used to store repository content.</p><p class="hint">GitHub authentication: '+(data.github_token?'configured on server':'public access; authenticated reads available through GITHUB_TOKEN')+'</p><p class="hint">No source code is executed. Unscanned files and static-analysis limitations are recorded in the audit.</p></div></div></div>'+
+ '<div class="controls"><div class="url-field"><label for="repo-url" class="url-label">Repository URL</label><div class="url-wrap">'+svg('branch')+'<input id="repo-url" aria-label="Repository URL" value="'+escape(draftUrl)+'" placeholder="https://github.com/owner/repository" '+(active?'disabled':'')+'></div></div><button class="btn primary" id="execute" '+(active?'disabled':'')+'>'+svg(active?'clock':'play')+(active?'Review in progress…':'Run Read-Only Review')+'</button><div class="advanced-wrap"><button class="btn" id="advanced-button" aria-expanded="'+advancedOpen+'" aria-controls="settings-panel">'+svg('settings')+'Advanced '+svg('arrow')+'</button><div class="settings" id="settings-panel" '+(advancedOpen?'':'hidden')+'><h3>Advanced settings</h3><p class="hint">Adjust the bounded review scope. Files and code remain read-only.</p><label class="field">Maximum files<input name="max_files" type="number" min="1" max="1000" value="'+limits.max_files+'" '+(active?'disabled':'')+'></label><label class="field">Per-file bytes<input name="max_file_bytes" type="number" min="1000" max="2000000" step="1000" value="'+limits.max_file_bytes+'" '+(active?'disabled':'')+'></label><label class="field">Total bytes<input name="max_total_bytes" type="number" min="10000" max="20000000" step="10000" value="'+limits.max_total_bytes+'" '+(active?'disabled':'')+'></label><h3>Central Integration</h3><div class="integration-row">'+integrationMarkup+'</div><label class="field">Feedback to remember after your decision<textarea name="memory-feedback" maxlength="2000" '+(active?'disabled':'')+'>'+escape(feedback)+'</textarea></label><label class="field">Restore saved review ID<input name="saved-review-id" placeholder="Full review ID from audit" '+(active?'disabled':'')+'></label><button type="button" class="btn" id="restore-review" '+(active?'disabled':'')+'>Restore checkpoint</button><p class="hint">Selected integrations apply when you start a review. LangChain sends bounded source to the configured model. LangGraph saves local checkpoints. Mem0 retrieves preferences and saves only your explicit feedback after a decision.</p><p class="hint">GitHub authentication: '+(data.github_token?'configured on server':'public access; authenticated reads available through GITHUB_TOKEN')+'</p><p class="hint">No source code is executed. Unscanned files and static-analysis limitations are recorded in the audit.</p></div></div></div>'+
  (data.error?'<div role="alert" class="notice error">'+escape(data.error)+'</div>':'')+
  (state.status==='partial'?'<div class="notice">Partial review: some eligible files were not scanned. See Scope and audit trail for the exact limits and failures.</div>':'')+
  '<section class="panel orchestrator"><header class="panel-top"><div class="panel-title"><span class="iconbox">'+svg('layers')+'</span><div><h2>N-ORCHESTRATOR</h2><p>Multi-agent code review orchestrator</p></div></div><div class="metrics"><div class="metric"><div><small>Status</small>'+badge(orch.status)+'</div></div>'+metric('Pinned commit',state.commit_sha?.slice(0,10)||'—','branch')+metric('Files read',state.files_read.length,'file')+metric('Batches',state.batches.length,'layers')+metric('Specialists',3,'users')+'</div></header>'+timeline(orch)+'</section>'+
@@ -94,9 +103,20 @@ export default function(component) {
  '<details class="outputs" id="outputs" open><summary>Agent-level outputs</summary><div class="table-wrap"><table><thead><tr><th>Agent</th><th>Status</th><th>Input summary</th><th>Output summary</th></tr></thead><tbody>'+runNames.map((name,i)=>{const run=byName(name);return '<tr><td><span class="output-agent">'+svg(agentIcons[i])+name+'</span></td><td>'+badge(run.status)+'</td><td>'+run.input_files.length+' files · '+state.batches.length+' batches</td><td>'+run.candidate_finding_ids.length+' candidates · '+run.verified_finding_ids.length+' retained outputs</td></tr>';}).join('')+'</tbody></table></div></details></section>'+
  '<div class="bottom"><section class="panel"><header class="panel-top"><div class="panel-title"><span class="iconbox">'+svg('users')+'</span><div><h2>Human approval</h2><p>Review findings and approve the final results</p></div></div>'+badge(decision)+'</header><div class="approval-body"><div class="approval-numbers"><div class="approval-number"><span>Candidate findings</span><b>'+totalCandidates+'</b></div><div class="approval-number"><span>Final findings</span><b>'+(decision==='approved'?findings.length:'—')+'</b></div></div><div class="approval-actions"><button id="approve" class="btn approve" '+(!canDecide||decision==='approved'?'disabled':'')+'>'+svg('check')+'Approve & Finalize</button><button id="reject" class="btn" '+(!canDecide||decision==='dismissed'?'disabled':'')+'>'+svg('close')+'Reject</button></div></div></section>'+
  '<section class="panel"><header class="panel-top"><div class="panel-title"><span class="iconbox">'+svg('search')+'</span><div><h2>Findings</h2><p>Aggregated results from all agents</p></div></div><button id="download" class="download" aria-label="Download Excel results" title="Download two-sheet Excel report" '+(!data.excel?'disabled':'')+'>'+svg('download')+'</button></header><div class="finding-counts"><div class="finding-total">'+svg('file')+'<div><b>'+findings.length+'</b><br>Total findings</div></div><div class="chips">'+chips+'</div></div>'+(findings.length?'<details class="findings-list" id="findings-detail"><summary>Inspect '+findings.length+' findings</summary>'+findings.map(findingMarkup).join('')+'</details>':'<p class="hint" style="padding:0 12px">'+(state.commit_sha?'No candidate patterns found in the scanned scope. This is not proof the repository is defect-free.':'Findings will appear after execution.')+'</p>')+'</section></div>'+
- '<details class="audit" id="audit"><summary>Scope and audit trail</summary><p class="hint" style="padding:8px 12px">'+(state.scope_notes||[]).map(escape).join('<br>')+'</p><pre>'+escape(JSON.stringify({repository:state.repository,commit_sha:state.commit_sha,scope_policy:state.scope_policy,budget:state.budget,files_read:state.files_read,files_skipped:state.files_skipped,tool_failures:state.tool_failures,events:state.events},null,2))+'</pre></details>'+
- '<footer class="footer">'+svg('info')+'<span>Review ID: '+escape(state.review_id?.slice(0,12)||'—')+'</span><span>Commit: '+escape(state.commit_sha?.slice(0,10)||'—')+'</span><span>Mode: read-only</span><span>Engine: static analysis</span>'+badge(footerStatus)+'</footer></div>';
+ '<details class="audit" id="audit"><summary>Scope and audit trail</summary><p class="hint" style="padding:8px 12px">'+(state.scope_notes||[]).map(escape).join('<br>')+'</p><pre>'+escape(JSON.stringify({review_id:state.review_id,integrations:state.integrations,integrations_used:used,model_calls:state.model_calls,model_usage:state.model_usage,memory_context:state.memory_context,repository:state.repository,commit_sha:state.commit_sha,scope_policy:state.scope_policy,budget:state.budget,files_read:state.files_read,files_skipped:state.files_skipped,tool_failures:state.tool_failures,events:state.events},null,2))+'</pre></details>'+
+ '<footer class="footer">'+svg('info')+'<span>Review ID: '+escape(state.review_id?.slice(0,12)||'—')+'</span><span>Commit: '+escape(state.commit_sha?.slice(0,10)||'—')+'</span><span>Mode: read-only</span><span>Engine: '+(state.integrations?.langchain?'LangChain model':'static analysis')+'</span>'+badge(footerStatus)+'</footer></div>';
  root.dataset.theme=theme;
+ root.dataset.configVersion=configVersion;
+ const saveIntegrationSettings=()=>{
+  const integrations={};
+  for(const key of Object.keys(selected)) integrations[key]=root.querySelector('[name="integration-'+key+'"]').checked;
+  setTriggerValue('action',{type:'integrations',integrations,feedback:root.querySelector('[name="memory-feedback"]').value});
+ };
+ root.querySelectorAll('[name^="integration-"]').forEach(input=>input.onchange=()=>{
+  const name=input.name.slice('integration-'.length);
+  saveIntegrationSettings();
+ });
+ root.querySelector('[name="memory-feedback"]').onchange=saveIntegrationSettings;
  for(const id of openDetails) {const el=root.querySelector('#'+id);if(el) el.open=true;}
  const dashboard=root.querySelector('.dashboard');
  root.querySelectorAll('[data-theme]').forEach(button=>button.onclick=()=>{
@@ -115,9 +135,11 @@ export default function(component) {
    const input=root.querySelector('[name="'+key+'"]'); if(!input.reportValidity()) return;
    requested[key]=Number(input.value);
   }
-  setTriggerValue('action',{type:'run',repository:root.querySelector('#repo-url').value,limits:requested});
+  const integrations={}; for(const key of Object.keys(selected)) integrations[key]=root.querySelector('[name="integration-'+key+'"]').checked;
+  setTriggerValue('action',{type:'run',repository:root.querySelector('#repo-url').value,limits:requested,integrations,feedback:root.querySelector('[name="memory-feedback"]').value});
  };
  root.querySelector('#repo-url').onkeydown=e=>{if(e.key==='Enter')root.querySelector('#execute').click();};
+ root.querySelector('#restore-review').onclick=()=>setTriggerValue('action',{type:'restore',review_id:root.querySelector('[name="saved-review-id"]').value.trim()});
  root.querySelector('#approve').onclick=()=>setTriggerValue('action',{type:'approve'});
  root.querySelector('#reject').onclick=()=>setTriggerValue('action',{type:'reject'});
  if(data.excel){
@@ -128,7 +150,8 @@ export default function(component) {
   link.title='Download two-sheet Excel report';link.innerHTML=svg('download');button.replaceWith(link);
  }
  if(root._timer)clearInterval(root._timer);
- root._timer=active?setInterval(()=>root.querySelectorAll('[data-start]').forEach(el=>el.textContent=seconds((Date.now()/1000-Number(el.dataset.start))*1000)),100):null;
+ const renderedAt=performance.now();
+ root._timer=active?setInterval(()=>root.querySelectorAll('[data-elapsed]').forEach(el=>el.textContent=seconds(Number(el.dataset.elapsed)+performance.now()-renderedAt)),100):null;
  return ()=>{if(root._timer) clearInterval(root._timer);};
 }
 

@@ -1,17 +1,56 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="760" viewBox="0 0 1400 760" role="img" aria-labelledby="title">
-<title id="title">Read-only multi-agent code review architecture</title>
-<defs><style>text{font-family:Segoe UI,Arial,sans-serif;fill:#172033}.b{fill:#fff;stroke:#52627a;stroke-width:2;rx:14}.c{fill:#eaf2ff;stroke:#2c65c8;stroke-width:3;rx:16}.g{fill:#eefbf5;stroke:#2f8f63;stroke-width:2;rx:14}.a{fill:#f5f7fb;stroke:#71809a;stroke-width:2;rx:12}.h{font-size:21px;font-weight:700}.s{font-size:15px}.arrow{stroke:#3f4c63;stroke-width:3;fill:none;marker-end:url(#m)}</style><marker id="m" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3z" fill="#3f4c63"/></marker></defs>
-<rect width="1400" height="760" fill="#f7f9fc"/><text x="700" y="45" text-anchor="middle" class="h" font-size="29">Read-only Multi-Agent Code Review System</text>
-<rect x="35" y="90" width="260" height="110" class="g"/><text x="165" y="130" text-anchor="middle" class="h">Streamlit UI</text><text x="165" y="160" text-anchor="middle" class="s">URL • progress • approval</text><text x="165" y="182" text-anchor="middle" class="s">Markdown / JSON</text>
-<rect x="360" y="75" width="680" height="140" class="c"/><text x="700" y="115" text-anchor="middle" class="h">Central ReviewRuntime</text><text x="700" y="145" text-anchor="middle" class="s">LangGraph StateGraph • typed state • budgets • retries</text><text x="700" y="170" text-anchor="middle" class="s">LangChain adapters • optional Mem0 review memory</text><text x="700" y="195" text-anchor="middle" class="s">Pinned commit • read-only tools • audit events</text>
-<rect x="1105" y="90" width="260" height="110" class="g"/><text x="1235" y="130" text-anchor="middle" class="h">GitHub API</text><text x="1235" y="160" text-anchor="middle" class="s">metadata • tree • contents</text><text x="1235" y="182" text-anchor="middle" class="s">always bound to SHA</text><path d="M295 145H360M1040 145h65" class="arrow"/>
-<text x="700" y="275" text-anchor="middle" class="h">Five independently callable agents</text>
-<rect x="35" y="315" width="245" height="105" class="a"/><text x="157" y="352" text-anchor="middle" class="h">N-BUG FINDER</text><text x="157" y="380" text-anchor="middle" class="s">logic • reliability • tests</text>
-<rect x="300" y="315" width="245" height="105" class="a"/><text x="422" y="352" text-anchor="middle" class="h">N-VULNERABILITY FINDER</text><text x="422" y="380" text-anchor="middle" class="s">trust boundaries • impact</text>
-<rect x="565" y="315" width="245" height="105" class="a"/><text x="687" y="352" text-anchor="middle" class="h">N-MISSED TEST FINDER</text><text x="687" y="380" text-anchor="middle" class="s">behavior • assertions</text>
-<rect x="830" y="315" width="245" height="105" class="a"/><text x="952" y="352" text-anchor="middle" class="h">N-OUTPUT VALIDATOR</text><text x="952" y="380" text-anchor="middle" class="s">schema • evidence • lines</text>
-<rect x="1095" y="315" width="270" height="105" class="a"/><text x="1230" y="352" text-anchor="middle" class="h">N-ORCHESTRATOR</text><text x="1230" y="380" text-anchor="middle" class="s">routing • state • handoffs</text><path d="M700 215v55M157 315v-25h1073v25" class="arrow"/>
-<rect x="215" y="500" width="420" height="110" class="c"/><text x="425" y="540" text-anchor="middle" class="h">Verifier</text><text x="425" y="570" text-anchor="middle" class="s">counterevidence • line checks</text><text x="425" y="592" text-anchor="middle" class="s">deduplication • verdicts</text>
-<rect x="765" y="500" width="420" height="110" class="g"/><text x="975" y="540" text-anchor="middle" class="h">Human approval gate</text><text x="975" y="570" text-anchor="middle" class="s">approve • dismiss • context • stop</text><text x="975" y="592" text-anchor="middle" class="s">no external writes enabled</text><path d="M700 420v45H425v35M635 555h130" class="arrow"/>
-<rect x="480" y="670" width="440" height="55" class="g"/><text x="700" y="705" text-anchor="middle" class="h">Scoped Markdown + JSON report</text><path d="M975 610v35H700v25" class="arrow"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1120" viewBox="0 0 1600 1120" role="img" aria-labelledby="title desc">
+<title id="title">N-Code Review: current UI, workflow and API architecture</title>
+<desc id="desc">Three specialists feed deterministic validation and human approval. Optional integrations call Langfuse Responses, store local LangGraph checkpoints and queue explicit feedback to hosted Mem0. Verified API status is distinguished from implementation.</desc>
+<defs><style>text{font-family:Segoe UI,Arial,sans-serif;fill:#17243b}.title{font-size:30px;font-weight:700}.h{font-size:20px;font-weight:700}.s{font-size:16px}.tiny{font-size:14px;fill:#52647d}.box{fill:#fff;stroke:#cbd6e5;stroke-width:1.5;rx:12}.blue{fill:#edf3ff;stroke:#7399df}.green{fill:#effaf3;stroke:#72b48c}.purple{fill:#f5f0ff;stroke:#a58cd9}.amber{fill:#fff8e9;stroke:#d3b56c}.arrow{fill:none;stroke:#089db7;stroke-width:2.5;marker-end:url(#a)}.branch{fill:none;stroke:#089db7;stroke-width:2.5}.dash{stroke-dasharray:6 5}.ok{fill:#147540}.pending{fill:#966014}</style><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M1 1L8 5L1 9" fill="none" stroke="#089db7" stroke-width="1.8"/></marker></defs>
+<rect width="1600" height="1120" fill="#f7f9fd"/>
+<text x="36" y="49" class="title">N-Code Review Agentic System</text>
+<text x="36" y="79" class="s">Current UI, execution modes and API boundaries • status: 30 November 2026</text>
+<text x="36" y="119" class="h">LOCAL APP / REVIEW FLOW</text><text x="1090" y="119" class="h">API CALLS / EXTERNAL SERVICES</text>
+<rect x="36" y="140" width="970" height="105" class="box blue"/>
+<text x="56" y="170" class="h">Streamlit dashboard • dashboard.py + dashboard.js/css</text>
+<text x="56" y="198" class="s">Repository URL • Run Read-Only Review • theme • progress • findings • Excel download</text>
+<text x="56" y="226" class="s">Advanced: scope limits, LangChain / LangGraph / Mem0 toggles, feedback, checkpoint restore</text>
+<path d="M521 245V278" class="arrow"/>
+<rect x="36" y="280" width="970" height="110" class="box blue"/>
+<text x="56" y="311" class="h">N-ORCHESTRATOR / ReviewRuntime</text>
+<text x="56" y="340" class="s">Validate options → pin SHA → inventory → bounded reads → dispatch → collect</text>
+<text x="56" y="370" class="s">LangGraph OFF: Python stages • ON: StateGraph + SQLite + approval interrupt/resume</text>
+<rect x="1090" y="240" width="474" height="150" class="box"/>
+<text x="1110" y="271" class="h">GitHub • repository reads</text>
+<text x="1110" y="300" class="s">GET /repos/{owner}/{repo}</text><text x="1110" y="325" class="s">GET commits / git trees / contents at SHA</text>
+<text x="1110" y="350" class="tiny">Read-only API; optional GITHUB_TOKEN</text><text x="1110" y="374" class="tiny">Fallback: git refs + SHA archive; scope audited</text>
+<path d="M1006 327H1083" class="arrow"/>
+<path d="M521 390V416H195V438M521 416H847V438M521 416V438" class="branch"/>
+<path d="M195 431V438" class="arrow"/><path d="M521 431V438" class="arrow"/><path d="M847 431V438" class="arrow"/>
+<rect x="36" y="443" width="318" height="130" class="box green"/><rect x="362" y="443" width="318" height="130" class="box purple"/><rect x="688" y="443" width="318" height="130" class="box amber"/>
+<text x="54" y="474" class="h">N-BUG FINDER</text><text x="380" y="474" class="h">N-VULNERABILITY FINDER</text><text x="706" y="474" class="h">N-MISSED TEST FINDER</text>
+<text x="54" y="507" class="s">Logic and reliability candidates</text><text x="380" y="507" class="s">Security-sensitive candidates</text><text x="706" y="507" class="s">Regression-test suggestions</text>
+<text x="54" y="541" class="tiny">LangChain OFF: static AST rules</text><text x="380" y="541" class="tiny">ON: role prompt + structured model</text><text x="706" y="541" class="tiny">Bounded, numbered Python chunks</text>
+<rect x="1090" y="430" width="474" height="180" class="box green"/>
+<text x="1110" y="462" class="h">LangChain → Langfuse AI Gateway</text><text x="1110" y="491" class="s">POST /openai/v1/responses</text>
+<text x="1110" y="516" class="tiny">gateway.us.cloud.langfuse.com</text><text x="1110" y="541" class="tiny">Gateway Bearer key • n-openai:gpt-5.6-sol</text>
+<text x="1110" y="568" class="s ok">PASS: live structured response • 283 tokens</text><text x="1110" y="592" class="tiny">Only when ON; full review quality not measured</text>
+<path d="M1006 510H1083" class="arrow dash"/>
+<path d="M195 573V592H521M847 573V592H521" class="branch"/><path d="M521 573V618" class="arrow"/>
+<rect x="36" y="623" width="970" height="105" class="box purple"/>
+<text x="56" y="655" class="h">N-OUTPUT VALIDATOR / deterministic verification</text><text x="56" y="684" class="s">Schema • pinned path/line checks • assumptions • deduplication • severity ordering</text>
+<text x="56" y="710" class="tiny">No independent semantic adjudication; model candidates require human corroboration</text>
+<path d="M521 728V760" class="arrow"/>
+<rect x="36" y="765" width="970" height="105" class="box green"/>
+<text x="56" y="796" class="h">Human approval / explicit feedback</text><text x="56" y="825" class="s">Inspect findings and scope → Approve &amp; Finalize or Reject → refresh report</text>
+<text x="56" y="851" class="tiny">Mem0 writes explicit feedback after decision; no repository code changes or execution</text>
+<rect x="1090" y="660" width="474" height="210" class="box amber"/>
+<text x="1110" y="692" class="h">Hosted Mem0 • only when ON</text><text x="1110" y="722" class="s">POST /v2/memories/search/</text>
+<text x="1110" y="747" class="tiny">Retrieve before review; reviewer + repository scope</text><text x="1110" y="777" class="s">POST /v1/memories/ • explicit feedback</text>
+<text x="1110" y="804" class="s ok">HTTP 200: authentication / API acceptance</text><text x="1110" y="831" class="s pending">PENDING: durable retrieval not verified</text><text x="1110" y="854" class="tiny">Audit: memory.queued; raw source never stored</text>
+<path d="M1006 815H1083" class="arrow dash"/>
+<path d="M521 870V905" class="arrow"/>
+<rect x="36" y="910" width="970" height="105" class="box"/>
+<text x="56" y="942" class="h">Reports / scope and audit trail</text><text x="56" y="970" class="s">XLSX: File Summary + Findings • filters, frozen headers, source links • no structured tables</text>
+<text x="56" y="997" class="tiny">Download available before decision; local export_report also writes Markdown / JSON / XLSX</text>
+<rect x="1090" y="910" width="474" height="105" class="box blue"/>
+<text x="1110" y="942" class="h">Local app.py download route</text><text x="1110" y="972" class="s">GET /api/reports/{token}</text><text x="1110" y="998" class="tiny">XLSX attachment • one-hour TTL • process-local</text>
+<path d="M1006 963H1083" class="arrow"/>
+<text x="36" y="1059" class="s">Local: .review-state/reviews.sqlite (LangGraph ON) • ignored .env credentials • 53 tests passing</text>
+<text x="36" y="1090" class="tiny">Solid arrows: review/data flow. Dashed arrows: optional remote calls. No target code execution, repository writes or measured accuracy claim.</text>
 </svg>

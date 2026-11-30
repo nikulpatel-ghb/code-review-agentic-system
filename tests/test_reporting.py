@@ -1,5 +1,6 @@
 from io import BytesIO
 import json
+from zipfile import ZipFile
 
 from openpyxl import load_workbook
 
@@ -26,7 +27,11 @@ def test_workbook_roundtrip_content_links_counts_and_styles():
                         all_candidate_findings=[finding], verified_findings=[finding],
                         agent_runs=[AgentRun(agent_name=finding.agent_name, candidate_finding_ids=[finding.id]),
                                     AgentRun(agent_name=finding.agent_name, candidate_finding_ids=[finding.id])])
-    workbook = load_workbook(BytesIO(create_excel_report(state)))
+    exported = create_excel_report(state)
+    with ZipFile(BytesIO(exported)) as archive:
+        assert not any(name.startswith('xl/tables/') for name in archive.namelist())
+        assert b'<autoFilter' in archive.read('xl/worksheets/sheet1.xml')
+    workbook = load_workbook(BytesIO(exported))
     assert workbook.sheetnames == ["File Summary", "Findings"]
     summary, detail = workbook.worksheets
     assert summary.max_row == 3
@@ -44,7 +49,7 @@ def test_workbook_roundtrip_content_links_counts_and_styles():
     assert values["Finding ID"] == finding.id
     for sheet in workbook:
         assert sheet.freeze_panes == "A2"
-        assert len(sheet.tables) == 1
+        assert len(sheet.tables) == 0
         assert sheet.auto_filter.ref == sheet.dimensions
         assert sheet.row_dimensions[2].height >= 32
         assert sheet["A1"].font.bold

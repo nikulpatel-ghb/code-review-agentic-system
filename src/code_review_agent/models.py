@@ -88,6 +88,12 @@ class ReviewState(BaseModel):
     source_contents: dict[str, str] = Field(default_factory=dict)
     scope_notes: list[str] = Field(default_factory=lambda: ["Semantic static analysis covers Python .py files only. Other supported files are inventoried and retained as source text, not semantically analyzed.", "Notebook code cells are not analyzed because reliable original JSON line mapping is unavailable.", "Missing-test findings use module-path filename associations, not measured test coverage."])
     bytes_read: int = 0
+    integrations: dict[str, bool] = Field(default_factory=lambda: {"langchain": False, "langgraph": False, "mem0": False})
+    integrations_used: list[str] = Field(default_factory=list)
+    model_calls: int = 0
+    model_usage: list[dict[str, Any]] = Field(default_factory=list)
+    memory_context: list[str] = Field(default_factory=list)
+    memory_feedback: str = ""
     coverage_complete: bool = True
     repository: str
     commit_sha: str = ""
